@@ -1,0 +1,404 @@
+{% extends "base.html" %}
+{% block topbar_extra %}
+  <span class="pill" id="caixa-pill">Verificando caixa...</span>
+  <button class="btn btn-secondary btn-sm" onclick="openFecharModal()">Fechamento Cego</button>
+{% endblock %}
+{% block content %}
+<div class="grid-caixa" style="display:grid;gap:14px;">
+  <!-- Coluna esquerda: Scanner + Pré-pedidos QR + Mesas -->
+  <div class="grid">
+    <div class="card">
+      <h2>Leitor de Comanda (USB)</h2>
+      <form id="scan-form" class="row">
+        <input id="scan-input" placeholder="Bipe ou digite CMD-..." style="flex:1;" autocomplete="off">
+        <button class="btn btn-copper" type="submit">Buscar</button>
+      </form>
+    </div>
+
+    <div class="card" id="qr-card" style="border-color:rgba(200,125,75,0.6);">
+      <div class="row-between">
+        <h2>QR Code Pendentes</h2>
+        <span class="badge warn" id="qr-count">0</span>
+      </div>
+      <div id="qr-list"><div class="empty">Nenhum pré-pedido aguardando.</div></div>
+    </div>
+
+    <div class="card">
+      <div class="row-between">
+        <h2>Mesas & Comandas</h2>
+        <button class="btn btn-secondary btn-sm" onclick="loadMesas()">↻</button>
+      </div>
+      <div id="mesas-list"></div>
+    </div>
+  </div>
+
+  <!-- Coluna central: Conta da mesa selecionada -->
+  <div class="card">
+    <div class="row-between">
+      <h2 id="conta-title">Selecione uma mesa</h2>
+      <div class="row">
+        <label style="margin:0;">Taxa %</label>
+        <input id="taxa-pct" type="number" min="0" max="30" step="1" value="10" style="width:70px;" onchange="if(selectedMesaId) loadConta(selectedMesaId)">
+      </div>
+    </div>
+    <div id="conta-body"><div class="empty">Escolha uma mesa à esquerda ou bipe um código de comanda.</div></div>
+  </div>
+
+  <!-- Coluna direita: Caixa e Recebimento -->
+  <div class="grid">
+    <div class="card" id="caixa-status-card">
+      <h2>Controle de Caixa</h2>
+      <div id="caixa-status-body">Carregando...</div>
+    </div>
+
+    <div class="card">
+      <h2>Finalizar Pagamento</h2>
+      <form id="pagar-form">
+        <div class="form-row">
+          <label>Escopo</label>
+          <select id="pag-comanda-id">
+            <option value="">Mesa inteira</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>Forma de Pagamento</label>
+          <select id="pag-forma" onchange="togglePagFields()">
+            <option value="PIX">PIX</option>
+            <option value="DINHEIRO">Dinheiro</option>
+            <option value="CREDITO">Cartão de Crédito</option>
+            <option value="DEBITO">Cartão de Débito</option>
+            <option value="FIADO">Fiado (Conta Cliente)</option>
+          </select>
+        </div>
+        <div class="form-row" id="row-cliente" style="display:none;">
+          <label>Cliente (obrigatório para Fiado / opcional p/ CPF na nota)</label>
+          <select id="pag-cliente-id"><option value="">Selecione...</option></select>
+        </div>
+        <div class="form-row">
+          <label>Desconto (R$)</label>
+          <input id="pag-desconto" type="number" min="0" step="0.01" value="0.00" oninput="updateResumoPagamento()">
+        </div>
+        <div class="form-row" id="row-recebido" style="display:none;">
+          <label>Valor Recebido (R$)</label>
+          <input id="pag-recebido" type="number" min="0" step="0.01" oninput="updateResumoPagamento()">
+        </div>
+        <div class="form-row">
+          <label>CPF/CNPJ na NFC-e (opcional)</label>
+          <input id="pag-cpf" placeholder="000.000.000-00">
+        </div>
+        <div class="kpi" style="margin-bottom:10px;">
+          <div class="label">Total a Receber</div>
+          <div class="value" id="pag-total-display">R$ 0,00</div>
+          <div id="pag-troco-display" style="font-size:12px;color:#7EE2A8;margin-top:4px;"></div>
+        </div>
+        <button class="btn btn-ok btn-block" type="submit" id="btn-pagar">Confirmar Pagamento</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Fechamento Cego -->
+<div class="modal-backdrop" id="modal-fechar">
+  <div class="modal">
+    <h2 style="margin-top:0;color:var(--sand);">Fechamento Cego de Caixa</h2>
+    <p style="font-size:12px;color:var(--text-muted);">Informe os valores contados na gaveta e maquininhas. Vendas no <strong>Fiado</strong> são apuradas separadamente.</p>
+    <form id="fechar-form">
+      <div class="grid grid-2">
+        <div class="form-row"><label>Dinheiro contado (R$)</label><input id="fc-din" type="number" step="0.01" min="0" required value="0"></div>
+        <div class="form-row"><label>PIX conferido (R$)</label><input id="fc-pix" type="number" step="0.01" min="0" required value="0"></div>
+        <div class="form-row"><label>Crédito (R$)</label><input id="fc-cre" type="number" step="0.01" min="0" required value="0"></div>
+        <div class="form-row"><label>Débito (R$)</label><input id="fc-deb" type="number" step="0.01" min="0" required value="0"></div>
+      </div>
+      <div class="form-row"><label>Observações</label><textarea id="fc-obs" rows="2"></textarea></div>
+      <div class="row-between">
+        <button type="button" class="btn btn-secondary" onclick="closeFecharModal()">Cancelar</button>
+        <button type="submit" class="btn btn-warn">Confirmar Fechamento</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Preview Térmico -->
+<div class="modal-backdrop" id="modal-print">
+  <div class="modal">
+    <h2 style="margin-top:0;color:var(--sand);">Pré-visualização da Comanda</h2>
+    <div class="thermal-preview" id="print-text"></div>
+    <div class="row-between" style="margin-top:12px;">
+      <button class="btn btn-secondary" onclick="document.getElementById('modal-print').classList.remove('open')">Fechar</button>
+      <a class="btn btn-copper" id="btn-dl-escpos" href="#">Baixar ESC/POS (.bin)</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let selectedMesaId = null;
+let currentConta = null;
+let clientesCache = [];
+
+async function loadCaixa() {
+  const data = await RN.api('/api/caixa/atual');
+  const pill = document.getElementById('caixa-pill');
+  const body = document.getElementById('caixa-status-body');
+  if (data.aberto) {
+    const c = data.caixa;
+    pill.className = 'pill ok';
+    pill.textContent = `Caixa #${c.id} • ABERTO`;
+    body.innerHTML = `
+      <div class="grid grid-2" style="gap:8px;">
+        <div class="kpi"><div class="label">Físico + Digital</div><div class="value" style="font-size:17px;">${RN.fmtBRL(c.total_fisico)}</div></div>
+        <div class="kpi"><div class="label">Fiado (sep.)</div><div class="value" style="font-size:17px;">${RN.fmtBRL(c.totais_sistema.FIADO)}</div></div>
+      </div>
+      <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">
+        Abertura: ${RN.fmtBRL(c.saldo_inicial)} • Din: ${RN.fmtBRL(c.totais_sistema.DINHEIRO)} • PIX: ${RN.fmtBRL(c.totais_sistema.PIX)}
+      </div>`;
+  } else {
+    pill.className = 'pill err';
+    pill.textContent = 'Caixa FECHADO';
+    body.innerHTML = `
+      <form onsubmit="abrirCaixa(event)">
+        <div class="form-row"><label>Fundo de troco inicial (R$)</label><input id="abrir-saldo" type="number" step="0.01" min="0" value="100.00"></div>
+        <button class="btn btn-ok btn-block" type="submit">Abrir Caixa</button>
+      </form>`;
+  }
+}
+
+async function abrirCaixa(e) {
+  e.preventDefault();
+  try {
+    await RN.api('/api/caixa/abrir', { method: 'POST', body: { saldo_inicial: Number(document.getElementById('abrir-saldo').value || 0) } });
+    RN.toast('Caixa aberto com sucesso!', 'ok');
+    loadCaixa();
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+}
+
+async function loadClientes() {
+  try {
+    clientesCache = await RN.api('/api/clientes');
+    const sel = document.getElementById('pag-cliente-id');
+    sel.innerHTML = '<option value="">Selecione...</option>' +
+      clientesCache.map(c => `<option value="${c.id}">${RN.esc(c.nome)} (saldo ${RN.fmtBRL(c.saldo_fiado)} / lim ${RN.fmtBRL(c.limite_fiado)})</option>`).join('');
+  } catch {}
+}
+
+async function loadPrePedidos() {
+  try {
+    const list = await RN.api('/api/cardapio/pre-pedidos?status=AGUARDANDO_CONFIRMACAO');
+    document.getElementById('qr-count').textContent = list.length;
+    const el = document.getElementById('qr-list');
+    if (!list.length) {
+      el.innerHTML = '<div class="empty">Nenhum pré-pedido aguardando.</div>';
+      return;
+    }
+    el.innerHTML = list.map(p => `
+      <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;">
+        <div class="row-between"><strong>#${p.id} • ${RN.esc(p.mesa_nome)}</strong><span class="badge warn">${RN.fmtBRL(p.total)}</span></div>
+        <div style="font-size:12px;color:var(--text-muted);margin:4px 0;">${RN.esc(p.nome_cliente)} — ${p.itens.map(i => `${i.quantidade}x ${RN.esc(i.produto_nome)}`).join(', ')}</div>
+        <div class="row" style="margin-top:6px;">
+          <button class="btn btn-ok btn-sm" style="flex:1;" onclick="converterPre(${p.id}, this)">Converter em Pedido</button>
+          <button class="btn btn-err btn-sm" onclick="recusarPre(${p.id})">✕</button>
+        </div>
+      </div>`).join('');
+  } catch {}
+}
+
+async function converterPre(id, btn) {
+  btn.disabled = true;
+  try {
+    const res = await RN.api(`/api/cardapio/pre-pedidos/${id}/converter-pedido`, { method: 'POST' });
+    RN.toast(`Pré-pedido #${id} convertido em Pedido #${res.pedido_id}!`, 'ok');
+    loadPrePedidos(); loadMesas();
+  } catch (ex) { RN.toast(ex.message, 'err'); loadPrePedidos(); }
+}
+
+async function recusarPre(id) {
+  try {
+    await RN.api(`/api/cardapio/pre-pedidos/${id}/recusar`, { method: 'POST' });
+    RN.toast('Pré-pedido recusado.', 'info');
+    loadPrePedidos();
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+}
+
+async function loadMesas() {
+  const mesas = await RN.api('/api/mesas');
+  const el = document.getElementById('mesas-list');
+  el.innerHTML = mesas.map(m => `
+    <button class="mesa-btn ${m.status === 'OCUPADA' ? 'ocupada' : 'livre'} ${selectedMesaId === m.id ? 'selected' : ''}" onclick="loadConta(${m.id})">
+      <div class="row-between">
+        <strong>${RN.esc(m.nome)}</strong>
+        <span>${m.subtotal_aberto > 0 ? RN.fmtBRL(m.subtotal_aberto) : '<span style="color:#7EE2A8;font-size:11px;">Livre</span>'}</span>
+      </div>
+      ${m.comandas_abertas.length ? `<div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${m.comandas_abertas.length} comanda(s): ${m.comandas_abertas.map(c => RN.esc(c.nome_pessoa)).join(', ')}</div>` : ''}
+    </button>`).join('');
+}
+
+async function loadConta(mesaId) {
+  selectedMesaId = mesaId;
+  const taxa = Number(document.getElementById('taxa-pct').value || 0);
+  const data = await RN.api(`/api/mesas/${mesaId}/conta?taxa_pct=${taxa}`);
+  currentConta = data;
+  document.getElementById('conta-title').textContent = `${data.mesa.nome} — Total ${RN.fmtBRL(data.total)}`;
+  loadMesas();
+
+  const sel = document.getElementById('pag-comanda-id');
+  sel.innerHTML = `<option value="">Mesa inteira (${RN.fmtBRL(data.total)})</option>` +
+    data.pessoas.map(p => `<option value="${p.comanda_id}">${RN.esc(p.nome_pessoa)} • ${p.codigo_barras} (${RN.fmtBRL(p.total)})</option>`).join('');
+  updateResumoPagamento();
+
+  const body = document.getElementById('conta-body');
+  if (!data.pessoas.length && !data.itens_compartilhados.length) {
+    body.innerHTML = `<div class="empty">Nenhum consumo aberto nesta mesa.<br><a href="/garcom" class="btn btn-secondary btn-sm" style="margin-top:8px;">Lançar no App Garçom</a></div>`;
+    return;
+  }
+
+  let html = '';
+  if (data.itens_compartilhados.length) {
+    html += `<div style="background:var(--surface-2);padding:10px;border-radius:8px;margin-bottom:12px;">
+      <strong style="color:var(--sand);">Itens Compartilhados (${RN.fmtBRL(data.total_compartilhado)})</strong>
+      ${data.itens_compartilhados.map(i => `<div class="row-between" style="font-size:13px;margin-top:4px;"><span>${i.quantidade}x ${RN.esc(i.produto_nome)}</span><span>${RN.fmtBRL(i.total)}</span></div>`).join('')}
+    </div>`;
+  }
+
+  html += data.pessoas.map(p => `
+    <div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;">
+      <div class="row-between">
+        <div>
+          <strong style="color:var(--sand);">${RN.esc(p.nome_pessoa)}</strong>
+          <span class="badge" style="margin-left:6px;">${p.codigo_barras}</span>
+        </div>
+        <div class="row">
+          <strong>${RN.fmtBRL(p.total)}</strong>
+          <button class="btn btn-secondary btn-sm" onclick="previewComanda(${p.comanda_id})">🖨️</button>
+        </div>
+      </div>
+      ${p.itens.map(i => `<div class="row-between" style="font-size:12px;color:var(--text-muted);margin-top:4px;"><span>${i.quantidade}x ${RN.esc(i.produto_nome)} ${i.adicionais.length ? '(' + i.adicionais.map(a => a.nome).join(', ') + ')' : ''}</span><span>${RN.fmtBRL(i.total)}</span></div>`).join('')}
+      ${p.quota_compartilhados > 0 ? `<div class="row-between" style="font-size:12px;color:var(--copper);margin-top:4px;"><span>Rateio compartilhados</span><span>${RN.fmtBRL(p.quota_compartilhados)}</span></div>` : ''}
+      <div style="font-size:11px;color:var(--text-muted);margin-top:6px;">Subtotal ${RN.fmtBRL(p.subtotal)} + Taxa ${RN.fmtBRL(p.taxa_servico)}</div>
+    </div>`).join('');
+  body.innerHTML = html;
+}
+
+async function previewComanda(comandaId) {
+  const taxa = Number(document.getElementById('taxa-pct').value || 0);
+  const res = await RN.api(`/api/comandas/${comandaId}/preview-impressao?taxa_pct=${taxa}`);
+  document.getElementById('print-text').textContent = res.texto;
+  document.getElementById('btn-dl-escpos').href = `/api/comandas/${comandaId}/escpos?taxa_pct=${taxa}`;
+  document.getElementById('modal-print').classList.add('open');
+}
+
+function togglePagFields() {
+  const forma = document.getElementById('pag-forma').value;
+  document.getElementById('row-cliente').style.display = (forma === 'FIADO') ? 'block' : 'none';
+  document.getElementById('row-recebido').style.display = (forma === 'DINHEIRO') ? 'block' : 'none';
+  updateResumoPagamento();
+}
+
+function getSelectedTotal() {
+  if (!currentConta) return 0;
+  const cid = document.getElementById('pag-comanda-id').value;
+  let base = currentConta.total;
+  if (cid) {
+    const p = currentConta.pessoas.find(x => String(x.comanda_id) === String(cid));
+    if (p) base = p.total;
+  }
+  const desc = Number(document.getElementById('pag-desconto').value || 0);
+  return Math.max(0, base - desc);
+}
+
+function updateResumoPagamento() {
+  const total = getSelectedTotal();
+  document.getElementById('pag-total-display').textContent = RN.fmtBRL(total);
+  const trocoEl = document.getElementById('pag-troco-display');
+  if (document.getElementById('pag-forma').value === 'DINHEIRO') {
+    const rec = Number(document.getElementById('pag-recebido').value || 0);
+    trocoEl.textContent = rec >= total ? `Troco: ${RN.fmtBRL(rec - total)}` : (rec > 0 ? 'Valor insuficiente' : '');
+  } else {
+    trocoEl.textContent = '';
+  }
+}
+
+document.getElementById('pag-comanda-id').addEventListener('change', updateResumoPagamento);
+
+document.getElementById('scan-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const code = document.getElementById('scan-input').value.trim();
+  if (!code) return;
+  try {
+    const res = await RN.api(`/api/comandas/codigo/${encodeURIComponent(code)}`);
+    await loadConta(res.comanda.mesa_id);
+    document.getElementById('pag-comanda-id').value = String(res.comanda.id);
+    updateResumoPagamento();
+    RN.toast(`Comanda ${res.comanda.codigo_barras} (${res.comanda.nome_pessoa}) localizada!`, 'ok');
+    document.getElementById('scan-input').value = '';
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+});
+
+document.getElementById('pagar-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!selectedMesaId) return RN.toast('Selecione uma mesa primeiro.', 'err');
+  const btn = document.getElementById('btn-pagar');
+  btn.disabled = true;
+  const forma = document.getElementById('pag-forma').value;
+  const cid = document.getElementById('pag-comanda-id').value;
+  const cli = document.getElementById('pag-cliente-id').value;
+  const rec = document.getElementById('pag-recebido').value;
+  try {
+    const res = await RN.api('/api/caixa/pagar', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': RN.uuid() },
+      body: {
+        mesa_id: selectedMesaId,
+        comanda_id: cid ? Number(cid) : null,
+        cliente_id: cli ? Number(cli) : null,
+        forma_pagamento: forma,
+        taxa_pct: Number(document.getElementById('taxa-pct').value || 0),
+        valor_desconto: Number(document.getElementById('pag-desconto').value || 0),
+        valor_recebido: (forma === 'DINHEIRO' && rec) ? Number(rec) : null,
+        cpf_cnpj_nota: document.getElementById('pag-cpf').value.trim() || null,
+        emitir_fiscal: true
+      }
+    });
+    RN.toast(`Pagamento #${res.pagamento_id} concluído! Total ${RN.fmtBRL(res.total)}${res.troco > 0 ? ' • Troco ' + RN.fmtBRL(res.troco) : ''}`, 'ok');
+    document.getElementById('pag-desconto').value = '0.00';
+    document.getElementById('pag-recebido').value = '';
+    document.getElementById('pag-cpf').value = '';
+    await loadCaixa(); await loadClientes(); await loadConta(selectedMesaId);
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+  finally { btn.disabled = false; }
+});
+
+function openFecharModal() { document.getElementById('modal-fechar').classList.add('open'); }
+function closeFecharModal() { document.getElementById('modal-fechar').classList.remove('open'); }
+
+document.getElementById('fechar-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const res = await RN.api('/api/caixa/fechar-cego', {
+      method: 'POST',
+      body: {
+        total_informado_dinheiro: Number(document.getElementById('fc-din').value || 0),
+        total_informado_pix: Number(document.getElementById('fc-pix').value || 0),
+        total_informado_credito: Number(document.getElementById('fc-cre').value || 0),
+        total_informado_debito: Number(document.getElementById('fc-deb').value || 0),
+        observacoes: document.getElementById('fc-obs').value.trim()
+      }
+    });
+    closeFecharModal();
+    RN.toast(`Caixa #${res.caixa_id} fechado! Diferença: ${RN.fmtBRL(res.diferenca)} • Fiado sep.: ${RN.fmtBRL(res.total_fiado_separado)}`, 'ok');
+    loadCaixa();
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+});
+
+loadCaixa(); loadClientes(); loadPrePedidos(); loadMesas();
+RN.connectWS((ev) => {
+  if (['NOVO_PRE_PEDIDO', 'PRE_PEDIDO_ATUALIZADO'].includes(ev.tipo)) loadPrePedidos();
+  if (['NOVO_PEDIDO', 'MESA_ATUALIZADA', 'KDS_ATUALIZADO'].includes(ev.tipo)) {
+    loadMesas();
+    if (selectedMesaId) loadConta(selectedMesaId);
+  }
+  if (ev.tipo === 'CAIXA_ATUALIZADO') loadCaixa();
+  if (ev.tipo === 'ALERTA_ESTOQUE') RN.toast(`Estoque baixo: ${ev.dados.nome} (${ev.dados.quantidade_atual})`, 'info');
+});
+</script>
+{% endblock %}

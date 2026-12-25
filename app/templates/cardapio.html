@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cardápio Digital — Rede Nordestina</title>
+  <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    body { padding-bottom: 84px; }
+    .hero {
+      background: linear-gradient(135deg, #2D1E1B, #141215);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 16px;
+      text-align: center;
+    }
+    .hero img { width: 58px; height: 58px; }
+    .hero h1 { margin: 6px 0 2px; font-size: 20px; color: var(--sand); }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 14px; }
+    .prod-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .prod-card img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
+    .cart-bar {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      background: var(--surface);
+      border-top: 2px solid var(--copper);
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="hero">
+    <img src="/static/icons/icon.svg" alt="Rede Nordestina">
+    <h1>REDE NORDESTINA</h1>
+    <div style="color:var(--text-muted);font-size:13px;">Cafeteria • Açaiteria — <span id="mesa-badge">Cardápio Digital</span></div>
+  </div>
+  <div class="wrap">
+    <div class="tabs" id="cat-tabs"></div>
+    <div id="prod-list"></div>
+  </div>
+
+  <div class="cart-bar">
+    <div>
+      <div style="font-size:11px;color:var(--text-muted);">Seu pré-pedido</div>
+      <strong style="font-size:17px;color:var(--sand);" id="bar-total">R$ 0,00 (0 itens)</strong>
+    </div>
+    <button class="btn btn-ok" onclick="openCart()">Ver & Enviar</button>
+  </div>
+
+  <div class="modal-backdrop" id="modal-cart">
+    <div class="modal">
+      <h2 style="margin-top:0;color:var(--sand);">Enviar Pré-pedido</h2>
+      <div id="cart-list"></div>
+      <form id="pre-form" style="margin-top:12px;">
+        <div class="grid grid-2">
+          <div class="form-row"><label>Seu nome</label><input id="cli-nome" required placeholder="Ex.: João"></div>
+          <div class="form-row"><label>Número da Mesa</label><input id="cli-mesa" type="number" min="1" required></div>
+        </div>
+        <div class="form-row"><label>Observações</label><input id="cli-obs" placeholder="Ex.: pouco açúcar"></div>
+        <div class="row-between">
+          <button type="button" class="btn btn-secondary" onclick="document.getElementById('modal-cart').classList.remove('open')">Voltar</button>
+          <button type="submit" class="btn btn-ok" id="btn-enviar">Enviar Pré-pedido</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const mesaNum = Number(params.get('mesa') || 1);
+    document.getElementById('mesa-badge').textContent = `Mesa ${String(mesaNum).padStart(2, '0')}`;
+    document.getElementById('cli-mesa').value = mesaNum;
+
+    let cats = [], prods = [], activeCat = 0, cart = [];
+
+    async function load() {
+      const data = await fetch('/api/cardapio/publico').then(r => r.json());
+      cats = data.categorias;
+      prods = data.produtos;
+      renderCats(); renderProds();
+    }
+
+    function renderCats() {
+      document.getElementById('cat-tabs').innerHTML =
+        `<button class="tab-btn ${activeCat === 0 ? 'active' : ''}" onclick="activeCat=0;renderCats();renderProds()">Todos</button>` +
+        cats.map(c => `<button class="tab-btn ${activeCat === c.id ? 'active' : ''}" onclick="activeCat=${c.id};renderCats();renderProds()">${RN.esc(c.nome)}</button>`).join('');
+    }
+
+    function renderProds() {
+      const list = prods.filter(p => activeCat === 0 || p.categoria_id === activeCat);
+      document.getElementById('prod-list').innerHTML = list.map(p => `
+        <div class="prod-card">
+          ${p.foto_url ? `<img src="${p.foto_url}" alt="">` : ''}
+          <div style="flex:1;">
+            <strong style="color:var(--sand);">${RN.esc(p.nome)}</strong>
+            ${p.promocao_texto ? `<span class="badge warn" style="margin-left:4px;">${RN.esc(p.promocao_texto)}</span>` : ''}
+            <div style="font-size:12px;color:var(--text-muted);margin:3px 0;">${RN.esc(p.descricao || '')}</div>
+            <strong style="color:#FFF;">${RN.fmtBRL(p.preco)}</strong>
+          </div>
+          <button class="btn btn-copper btn-sm" onclick="add(${p.id})">+ Add</button>
+        </div>`).join('');
+    }
+
+    function add(pid) {
+      const found = cart.find(x => x.produto_id === pid);
+      if (found) found.quantidade += 1;
+      else {
+        const p = prods.find(x => x.id === pid);
+        cart.push({ produto_id: pid, nome: p.nome, preco: p.preco, quantidade: 1 });
+      }
+      updateBar();
+      RN.toast('Item adicionado!', 'ok');
+    }
+
+    function updateBar() {
+      const total = cart.reduce((s, i) => s + i.preco * i.quantidade, 0);
+      const qty = cart.reduce((s, i) => s + i.quantidade, 0);
+      document.getElementById('bar-total').textContent = `${RN.fmtBRL(total)} (${qty} ${qty === 1 ? 'item' : 'itens'})`;
+    }
+
+    function openCart() {
+      if (!cart.length) return RN.toast('Seu carrinho está vazio.', 'err');
+      document.getElementById('cart-list').innerHTML = cart.map((i, idx) => `
+        <div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--border);">
+          <span>${i.quantidade}x ${RN.esc(i.nome)}</span>
+          <div class="row"><span>${RN.fmtBRL(i.preco * i.quantidade)}</span><button class="btn btn-err btn-sm" onclick="cart.splice(${idx},1);updateBar();openCart()">✕</button></div>
+        </div>`).join('');
+      document.getElementById('modal-cart').classList.add('open');
+    }
+
+    document.getElementById('pre-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btn-enviar');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/cardapio/pre-pedidos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mesa_numero: Number(document.getElementById('cli-mesa').value),
+            nome_cliente: document.getElementById('cli-nome').value.trim(),
+            observacoes: document.getElementById('cli-obs').value.trim(),
+            itens: cart.map(i => ({ produto_id: i.produto_id, quantidade: i.quantidade }))
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Erro ao enviar');
+        cart = []; updateBar();
+        document.getElementById('modal-cart').classList.remove('open');
+        RN.toast(`Pré-pedido #${data.id} enviado! Aguarde confirmação.`, 'ok');
+      } catch (ex) { RN.toast(ex.message, 'err'); }
+      finally { btn.disabled = false; }
+    });
+
+    load();
+  </script>
+</body>
+</html>

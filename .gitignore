@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+dist/
+build/
+dist_installer/
+*.log
+*.db
+*.db-wal
+*.db-shm
+secret.key
+media/
+fiscal/xml/
+backups/

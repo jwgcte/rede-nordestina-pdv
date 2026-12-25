@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ title }} — {{ app_name }}</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg">
+  <meta name="theme-color" content="#A64B41">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="/static/icons/icon.svg" alt="Rede Nordestina">
+      <div>
+        <div class="brand-title">REDE NORDESTINA</div>
+        <div class="brand-sub">{{ app_subtitle }}</div>
+      </div>
+    </div>
+    <div class="nav-section">Operação</div>
+    <a class="nav-link {{ 'active' if active == 'caixa' else '' }}" href="/caixa">💳 Frente de Caixa</a>
+    <a class="nav-link {{ 'active' if active == 'garcom' else '' }}" href="/garcom">📱 App Garçom</a>
+    <a class="nav-link {{ 'active' if active == 'cozinha' else '' }}" href="/cozinha">🍳 Cozinha (KDS)</a>
+    <div class="nav-section">Gestão</div>
+    <a class="nav-link {{ 'active' if active == 'clientes' else '' }}" href="/clientes">👥 Clientes & Fiado</a>
+    <a class="nav-link {{ 'active' if active == 'estoque' else '' }}" href="/estoque">📦 Estoque & Produtos</a>
+    <a class="nav-link {{ 'active' if active == 'relatorios' else '' }}" href="/relatorios">📊 Relatórios & Fiscal</a>
+    <div class="nav-section">Canais</div>
+    <a class="nav-link {{ 'active' if active == 'tv-comando' else '' }}" href="/tv-comando">📺 Central TV</a>
+    <a class="nav-link {{ 'active' if active == 'comanda-config' else '' }}" href="/comanda-config">🧾 Config Comanda</a>
+    <a class="nav-link" href="/cardapio?mesa=1" target="_blank">📲 Cardápio QR ↗</a>
+    <a class="nav-link" href="/tv?tela=salao" target="_blank">🖥️ Player TV ↗</a>
+    <div class="sidebar-footer">
+      <div><strong>{{ user.nome if user else '' }}</strong> ({{ user.perfil if user else '' }})</div>
+      <div style="margin-top:4px;font-size:11px;">Rede local:<br><code>{{ local_ip }}:{{ port }}</code></div>
+      <button class="btn btn-secondary btn-sm btn-block" style="margin-top:8px;" onclick="RN.logout()">Sair</button>
+    </div>
+  </aside>
+  <main class="main-area">
+    <header class="topbar">
+      <h1>{{ title }}</h1>
+      <div class="status-pills">
+        <span class="pill ok">SQLite WAL • OK</span>
+        <span class="pill" id="ws-status-pill">● Conectando...</span>
+        {% block topbar_extra %}{% endblock %}
+      </div>
+    </header>
+    <div class="content">
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+</div>
+<script src="/static/app.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

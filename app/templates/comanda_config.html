@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid grid-2" style="align-items:start;">
+  <div class="card">
+    <h2>Personalizar Comanda Térmica</h2>
+    <form id="cfg-form">
+      <div class="form-row"><label>Título do Cabeçalho</label><input id="c-titulo" required oninput="renderPrev()"></div>
+      <div class="form-row"><label>Subtítulo</label><input id="c-sub" oninput="renderPrev()"></div>
+      <div class="form-row"><label>Endereço</label><input id="c-end" oninput="renderPrev()"></div>
+      <div class="grid grid-2">
+        <div class="form-row"><label>Telefone</label><input id="c-tel" oninput="renderPrev()"></div>
+        <div class="form-row"><label>CNPJ</label><input id="c-cnpj" oninput="renderPrev()"></div>
+      </div>
+      <div class="form-row">
+        <label>Largura da Bobina</label>
+        <select id="c-larg" onchange="renderPrev()">
+          <option value="32">58mm (32 colunas)</option>
+          <option value="48">80mm (48 colunas)</option>
+        </select>
+      </div>
+      <div class="row" style="margin-bottom:10px;">
+        <label style="margin:0;display:flex;gap:6px;align-items:center;"><input type="checkbox" id="c-bar" style="width:auto;" onchange="renderPrev()"> Exibir código de barras</label>
+        <label style="margin:0;display:flex;gap:6px;align-items:center;"><input type="checkbox" id="c-dt" style="width:auto;" onchange="renderPrev()"> Exibir data/hora</label>
+      </div>
+      <div class="form-row"><label>Mensagem de Rodapé</label><textarea id="c-rod" rows="2" oninput="renderPrev()"></textarea></div>
+      <button class="btn btn-ok" type="submit">Salvar Configuração</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Preview ao Vivo</h2>
+    <div class="thermal-preview" id="live-prev"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadCfg() {
+  const c = await RN.api('/api/comanda-config');
+  document.getElementById('c-titulo').value = c.titulo || '';
+  document.getElementById('c-sub').value = c.subtitulo || '';
+  document.getElementById('c-end').value = c.endereco || '';
+  document.getElementById('c-tel').value = c.telefone || '';
+  document.getElementById('c-cnpj').value = c.cnpj || '';
+  document.getElementById('c-larg').value = String(c.largura_colunas || 32);
+  document.getElementById('c-bar').checked = !!c.exibir_codigo_barras;
+  document.getElementById('c-dt').checked = !!c.exibir_data_hora;
+  document.getElementById('c-rod').value = c.mensagem_rodape || '';
+  renderPrev();
+}
+
+function center(t, w) {
+  t = (t || '').slice(0, w);
+  const pad = Math.max(0, Math.floor((w - t.length) / 2));
+  return ' '.repeat(pad) + t;
+}
+
+function lr(l, r, w) {
+  const sp = Math.max(1, w - l.length - r.length);
+  return l + ' '.repeat(sp) + r;
+}
+
+function renderPrev() {
+  const w = Number(document.getElementById('c-larg').value || 32);
+  const lines = [
+    center(document.getElementById('c-titulo').value, w),
+    center(document.getElementById('c-sub').value, w),
+    center(document.getElementById('c-end').value, w),
+    center('Tel: ' + document.getElementById('c-tel').value, w),
+  ];
+  const cnpj = document.getElementById('c-cnpj').value.trim();
+  if (cnpj) lines.push(center('CNPJ: ' + cnpj, w));
+  lines.push('='.repeat(w));
+  lines.push(lr('MESA:', 'Mesa 04', w));
+  lines.push(lr('CLIENTE:', 'Maria', w));
+  lines.push(lr('COMANDA:', 'CMD-48219034', w));
+  if (document.getElementById('c-dt').checked) lines.push(lr('DATA:', '25/12/2026 14:20', w));
+  lines.push('-'.repeat(w));
+  lines.push(lr('1x Acai Especial 500ml', 'R$ 24.00', w));
+  lines.push(lr('1x Suco de Caja', 'R$ 11.00', w));
+  lines.push('-'.repeat(w));
+  lines.push(lr('TOTAL:', 'R$ 35.00', w));
+  if (document.getElementById('c-bar').checked) {
+    lines.push('-'.repeat(w));
+    lines.push(center('||||| |||| ||||| ||||', w));
+    lines.push(center('CMD-48219034', w));
+  }
+  lines.push('='.repeat(w));
+  lines.push(center(document.getElementById('c-rod').value, w));
+  document.getElementById('live-prev').textContent = lines.join('\n');
+}
+
+document.getElementById('cfg-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await RN.api('/api/comanda-config', {
+      method: 'PUT',
+      body: {
+        titulo: document.getElementById('c-titulo').value.trim(),
+        subtitulo: document.getElementById('c-sub').value.trim(),
+        endereco: document.getElementById('c-end').value.trim(),
+        telefone: document.getElementById('c-tel').value.trim(),
+        cnpj: document.getElementById('c-cnpj').value.trim(),
+        largura_colunas: Number(document.getElementById('c-larg').value),
+        exibir_codigo_barras: document.getElementById('c-bar').checked,
+        exibir_data_hora: document.getElementById('c-dt').checked,
+        mensagem_rodape: document.getElementById('c-rod').value.trim()
+      }
+    });
+    RN.toast('Configuração da comanda salva!', 'ok');
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+});
+
+loadCfg();
+</script>
+{% endblock %}

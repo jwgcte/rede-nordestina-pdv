@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="tabs">
+  <button class="tab-btn active" onclick="showTab('prods', this)">Produtos & Fotos TV</button>
+  <button class="tab-btn" onclick="showTab('insumos', this)">Insumos & Alertas</button>
+</div>
+
+<div id="tab-prods" class="grid grid-2" style="align-items:start;">
+  <div class="card">
+    <h2>Produtos Cadastrados</h2>
+    <table>
+      <thead><tr><th>Produto</th><th>Preço</th><th>TV</th><th>Foto</th></tr></thead>
+      <tbody id="prod-tbody"></tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h2>Cadastrar Novo Produto</h2>
+    <form id="prod-form">
+      <div class="form-row"><label>Nome</label><input id="p-nome" required></div>
+      <div class="grid grid-2">
+        <div class="form-row"><label>Categoria</label><select id="p-cat"></select></div>
+        <div class="form-row"><label>Preço (R$)</label><input id="p-preco" type="number" step="0.01" min="0" required></div>
+      </div>
+      <div class="form-row"><label>Descrição</label><input id="p-desc"></div>
+      <div class="form-row"><label>Texto promocional na TV</label><input id="p-promo" placeholder="ex.: Mais pedido da casa"></div>
+      <div class="form-row"><label><input id="p-tv" type="checkbox" style="width:auto;"> Destaque na TV Corporativa</label></div>
+      <button class="btn btn-ok" type="submit">Adicionar Produto</button>
+    </form>
+  </div>
+</div>
+
+<div id="tab-insumos" class="grid grid-2" style="display:none;align-items:start;">
+  <div class="card">
+    <h2>Insumos & Estoque Mínimo</h2>
+    <table>
+      <thead><tr><th>Insumo</th><th>Atual</th><th>Mínimo</th><th>Status</th></tr></thead>
+      <tbody id="ins-tbody"></tbody>
+    </table>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h2>Movimentar Estoque</h2>
+      <form id="mov-form">
+        <div class="form-row"><label>Insumo</label><select id="m-ins"></select></div>
+        <div class="grid grid-2">
+          <div class="form-row"><label>Tipo</label><select id="m-tipo"><option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option><option value="AJUSTE">Ajuste exato</option></select></div>
+          <div class="form-row"><label>Quantidade</label><input id="m-qtd" type="number" step="0.01" min="0.01" required></div>
+        </div>
+        <div class="form-row"><label>Motivo</label><input id="m-motivo" placeholder="ex.: Compra fornecedor"></div>
+        <button class="btn btn-copper" type="submit">Registrar Movimento</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Novo Insumo</h2>
+      <form id="ins-form">
+        <div class="grid grid-2">
+          <div class="form-row"><label>Nome</label><input id="i-nome" required></div>
+          <div class="form-row"><label>Unidade</label><input id="i-uni" value="kg" required></div>
+          <div class="form-row"><label>Qtd Inicial</label><input id="i-qtd" type="number" step="0.01" min="0" value="0"></div>
+          <div class="form-row"><label>Mínimo</label><input id="i-min" type="number" step="0.01" min="0" value="1"></div>
+        </div>
+        <button class="btn btn-ok" type="submit">Cadastrar Insumo</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function showTab(name, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-prods').style.display = name === 'prods' ? 'grid' : 'none';
+  document.getElementById('tab-insumos').style.display = name === 'insumos' ? 'grid' : 'none';
+}
+
+async function loadAll() {
+  const [cats, prods, ins] = await Promise.all([
+    RN.api('/api/estoque/categorias'),
+    RN.api('/api/estoque/produtos'),
+    RN.api('/api/estoque/insumos')
+  ]);
+  document.getElementById('p-cat').innerHTML = cats.map(c => `<option value="${c.id}">${RN.esc(c.nome)}</option>`).join('');
+  document.getElementById('prod-tbody').innerHTML = prods.map(p => `
+    <tr>
+      <td><strong>${RN.esc(p.nome)}</strong><br><span style="font-size:11px;color:var(--text-muted);">${RN.esc(p.categoria_nome)}</span></td>
+      <td>${RN.fmtBRL(p.preco)}</td>
+      <td>${p.destaque_tv ? '<span class="badge ok">SIM</span>' : '-'}</td>
+      <td>
+        ${p.foto_url ? `<img src="${p.foto_url}" style="width:36px;height:36px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:4px;">` : ''}
+        <label class="btn btn-secondary btn-sm" style="display:inline-flex;margin:0;cursor:pointer;">
+          📷 <input type="file" accept="image/*" style="display:none;" onchange="uploadFoto(${p.id}, this)">
+        </label>
+      </td>
+    </tr>`).join('');
+
+  document.getElementById('ins-tbody').innerHTML = ins.map(i => `
+    <tr>
+      <td>${RN.esc(i.nome)}</td>
+      <td>${i.quantidade_atual} ${RN.esc(i.unidade)}</td>
+      <td>${i.estoque_minimo} ${RN.esc(i.unidade)}</td>
+      <td><span class="badge ${i.alerta_minimo ? 'err' : 'ok'}">${i.alerta_minimo ? 'BAIXO' : 'OK'}</span></td>
+    </tr>`).join('');
+  document.getElementById('m-ins').innerHTML = ins.map(i => `<option value="${i.id}">${RN.esc(i.nome)} (${i.quantidade_atual} ${i.unidade})</option>`).join('');
+}
+
+async function uploadFoto(pid, input) {
+  if (!input.files.length) return;
+  const fd = new FormData();
+  fd.append('arquivo', input.files[0]);
+  try {
+    await RN.api(`/api/estoque/produtos/${pid}/foto`, { method: 'POST', body: fd });
+    RN.toast('Foto atualizada e enviada para a TV!', 'ok');
+    loadAll();
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+}
+
+document.getElementById('prod-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await RN.api('/api/estoque/produtos', {
+      method: 'POST',
+      body: {
+        categoria_id: Number(document.getElementById('p-cat').value),
+        nome: document.getElementById('p-nome').value.trim(),
+        preco: Number(document.getElementById('p-preco').value),
+        descricao: document.getElementById('p-desc').value.trim(),
+        promocao_texto: document.getElementById('p-promo').value.trim(),
+        destaque_tv: document.getElementById('p-tv').checked
+      }
+    });
+    RN.toast('Produto cadastrado!', 'ok');
+    e.target.reset();
+    loadAll();
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+});
+
+document.getElementById('mov-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await RN.api('/api/estoque/movimentar', {
+      method: 'POST',
+      body: {
+        insumo_id: Number(document.getElementById('m-ins').value),
+        tipo: document.getElementById('m-tipo').value,
+        quantidade: Number(document.getElementById('m-qtd').value),
+        motivo: document.getElementById('m-motivo').value.trim()
+      }
+    });
+    RN.toast('Movimentação registrada!', 'ok');
+    e.target.reset();
+    loadAll();
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+});
+
+document.getElementById('ins-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await RN.api('/api/estoque/insumos', {
+      method: 'POST',
+      body: {
+        nome: document.getElementById('i-nome').value.trim(),
+        unidade: document.getElementById('i-uni').value.trim(),
+        quantidade_atual: Number(document.getElementById('i-qtd').value),
+        estoque_minimo: Number(document.getElementById('i-min').value)
+      }
+    });
+    RN.toast('Insumo cadastrado!', 'ok');
+    e.target.reset();
+    loadAll();
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+});
+
+loadAll();
+</script>
+{% endblock %}

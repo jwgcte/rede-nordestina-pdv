@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block topbar_extra %}
+  <select id="rep-periodo" style="width:auto;" onchange="loadRel()">
+    <option value="diario">Diário (Hoje)</option>
+    <option value="semanal">Semanal (7 dias)</option>
+    <option value="mensal">Mensal</option>
+    <option value="anual">Anual</option>
+  </select>
+  <button class="btn btn-ok btn-sm" onclick="dl('/api/relatorios/contabil.xlsx')">📊 Excel (.xlsx)</button>
+  <button class="btn btn-copper btn-sm" onclick="dl('/api/relatorios/pacote-contabilidade.zip')">📦 Pacote Contábil (.zip)</button>
+  <button class="btn btn-secondary btn-sm" onclick="dl('/api/relatorios/vendas.csv')">CSV</button>
+{% endblock %}
+{% block content %}
+<div class="grid grid-4" style="margin-bottom:14px;">
+  <div class="kpi"><div class="label">Faturamento Total</div><div class="value" id="k-fat">R$ 0,00</div></div>
+  <div class="kpi"><div class="label">Caixa Físico/Digital</div><div class="value" id="k-fis">R$ 0,00</div></div>
+  <div class="kpi"><div class="label">Fiado (Separado)</div><div class="value" id="k-fia">R$ 0,00</div></div>
+  <div class="kpi"><div class="label">Ticket Médio</div><div class="value" id="k-tkt">R$ 0,00</div></div>
+</div>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="showTab('vendas', this)">Vendas & Ticket Médio</button>
+  <button class="tab-btn" onclick="showTab('fiscal', this)">Fila Fiscal (NFC-e)</button>
+  <button class="tab-btn" onclick="showTab('auditoria', this)">Auditoria</button>
+</div>
+
+<div id="tab-vendas" class="grid grid-2" style="align-items:start;">
+  <div class="card">
+    <h2>Desempenho por Produto</h2>
+    <table>
+      <thead><tr><th>Produto</th><th>Qtd</th><th>Receita</th><th>Ticket Unit.</th></tr></thead>
+      <tbody id="prod-rep-body"></tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="row-between">
+      <h2>Por Forma de Pagamento</h2>
+      <button class="btn btn-secondary btn-sm" onclick="dl('/api/relatorios/fechamento/escpos')">🧾 ESC/POS</button>
+    </div>
+    <table style="margin-bottom:14px;">
+      <tbody id="forma-body"></tbody>
+    </table>
+    <h3>Cupom de Fechamento</h3>
+    <div class="thermal-preview" id="fech-preview"></div>
+  </div>
+</div>
+
+<div id="tab-fiscal" style="display:none;">
+  <div class="card">
+    <div class="row-between">
+      <h2>Documentos Fiscais (NFC-e / SAT / MFe)</h2>
+      <button class="btn btn-copper btn-sm" onclick="processarFiscal()">Processar Fila (Stub)</button>
+    </div>
+    <p style="font-size:12px;color:var(--text-muted);">Os XMLs ficam salvos localmente em <code>fiscal/xml/</code> prontos para envio via ACBrMonitorPLUS ou API fiscal com certificado A1.</p>
+    <table>
+      <thead><tr><th>Série/Nº</th><th>CPF/CNPJ</th><th>Valor</th><th>Status</th><th>XML</th></tr></thead>
+      <tbody id="fiscal-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="tab-auditoria" style="display:none;">
+  <div class="card">
+    <h2>Log de Auditoria</h2>
+    <table>
+      <thead><tr><th>Data/Hora</th><th>Usuário</th><th>Ação</th><th>Entidade</th><th>Detalhes</th></tr></thead>
+      <tbody id="audit-body"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function showTab(name, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  ['vendas', 'fiscal', 'auditoria'].forEach(t => {
+    document.getElementById('tab-' + t).style.display = t === name ? '' : 'none';
+  });
+  if (name === 'fiscal') loadFiscal();
+  if (name === 'auditoria') loadAudit();
+}
+
+function dl(base) {
+  const p = document.getElementById('rep-periodo').value;
+  window.location.href = `${base}?periodo=${encodeURIComponent(p)}`;
+}
+
+async function loadRel() {
+  const p = document.getElementById('rep-periodo').value;
+  const [rel, prev] = await Promise.all([
+    RN.api(`/api/relatorios/vendas?periodo=${p}`),
+    RN.api(`/api/relatorios/fechamento/preview?periodo=${p}`)
+  ]);
+  document.getElementById('k-fat').textContent = RN.fmtBRL(rel.resumo.faturamento_total);
+  document.getElementById('k-fis').textContent = RN.fmtBRL(rel.resumo.faturamento_caixa_fisico);
+  document.getElementById('k-fia').textContent = RN.fmtBRL(rel.resumo.total_fiado);
+  document.getElementById('k-tkt').textContent = RN.fmtBRL(rel.resumo.ticket_medio_ocorrencia);
+
+  document.getElementById('prod-rep-body').innerHTML = rel.produtos.length
+    ? rel.produtos.map(x => `<tr><td>${RN.esc(x.produto_nome)}</td><td>${x.quantidade}</td><td>${RN.fmtBRL(x.receita_total)}</td><td>${RN.fmtBRL(x.ticket_medio_unitario)}</td></tr>`).join('')
+    : '<tr><td colspan="4" class="empty">Nenhuma venda no período.</td></tr>';
+
+  document.getElementById('forma-body').innerHTML = Object.entries(rel.por_forma_pagamento)
+    .map(([k, v]) => `<tr><td><strong>${k}</strong></td><td style="text-align:right;">${RN.fmtBRL(v)}</td></tr>`).join('');
+
+  document.getElementById('fech-preview').textContent = prev.texto;
+}
+
+async function loadFiscal() {
+  const list = await RN.api('/api/fiscal/fila');
+  document.getElementById('fiscal-body').innerHTML = list.length
+    ? list.map(d => `<tr>
+        <td>${d.serie}/${d.numero}</td>
+        <td>${RN.esc(d.cpf_cnpj_cliente || '-')}</td>
+        <td>${RN.fmtBRL(d.valor_total)}</td>
+        <td><span class="badge ${d.status.includes('AUTORIZADA') ? 'ok' : 'warn'}">${d.status}</span></td>
+        <td><a class="btn btn-secondary btn-sm" href="/api/fiscal/xml/${d.id}">XML</a></td>
+      </tr>`).join('')
+    : '<tr><td colspan="5" class="empty">Nenhum documento fiscal na fila.</td></tr>';
+}
+
+async function processarFiscal() {
+  try {
+    const res = await RN.api('/api/fiscal/processar-stub', { method: 'POST' });
+    RN.toast(`${res.processados} documento(s) processado(s) em modo STUB.`, 'ok');
+    loadFiscal();
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+}
+
+async function loadAudit() {
+  const list = await RN.api('/api/auditoria?limit=80');
+  document.getElementById('audit-body').innerHTML = list.map(a => `
+    <tr><td style="font-size:11px;">${a.criado_em}</td><td>${RN.esc(a.username || '-')}</td><td>${RN.esc(a.acao)}</td><td>${RN.esc(a.entidade)} #${RN.esc(a.entidade_id)}</td><td style="font-size:12px;">${RN.esc(a.detalhes)}</td></tr>`).join('');
+}
+
+loadRel();
+</script>
+{% endblock %}

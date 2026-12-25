@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block topbar_extra %}
+  <select id="kds-filtro" style="width:auto;" onchange="loadFila()">
+    <option value="">Cozinha + Bar</option>
+    <option value="COZINHA">Só Cozinha</option>
+    <option value="BAR">Só Bar / Açaí</option>
+  </select>
+{% endblock %}
+{% block content %}
+<div class="grid grid-3" id="kds-grid"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadFila() {
+  const dest = document.getElementById('kds-filtro').value;
+  const rows = await RN.api(`/api/cozinha/fila${dest ? '?destino=' + dest : ''}`);
+  const grid = document.getElementById('kds-grid');
+  if (!rows.length) {
+    grid.innerHTML = '<div class="card empty" style="grid-column:1/-1;">Nenhum pedido pendente na fila! 🎉</div>';
+    return;
+  }
+  const now = Date.now();
+  grid.innerHTML = rows.map(r => {
+    const dt = new Date(r.criado_em.replace(' ', 'T')).getTime();
+    const mins = Math.max(0, Math.floor((now - dt) / 60000));
+    const timerClass = mins >= 15 ? 'err' : (mins >= 8 ? 'warn' : 'ok');
+    const stColor = r.status_preparo === 'PRONTO' ? 'var(--ok)' : (r.status_preparo === 'EM_PREPARO' ? 'var(--copper)' : 'var(--border)');
+    return `
+      <div class="card" style="border-top:4px solid ${stColor};">
+        <div class="row-between">
+          <strong>#${r.pedido_id} • ${RN.esc(r.mesa_nome)}</strong>
+          <span class="badge ${timerClass}">${mins} min</span>
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);margin:4px 0;">${RN.esc(r.nome_pessoa || '')} • ${r.destino_preparo}</div>
+        <div style="font-size:18px;font-weight:800;color:var(--sand);margin:8px 0;">${r.quantidade}x ${RN.esc(r.produto_nome)}</div>
+        ${r.adicionais.length ? `<div style="font-size:12px;color:var(--copper);">+ ${r.adicionais.map(RN.esc).join(', ')}</div>` : ''}
+        ${r.observacao ? `<div style="font-size:12px;color:#FBD38D;margin-top:4px;">Obs: ${RN.esc(r.observacao)}</div>` : ''}
+        <div class="row" style="margin-top:12px;">
+          ${r.status_preparo === 'PENDENTE' ? `<button class="btn btn-copper btn-sm" style="flex:1;" onclick="setStatus(${r.id}, 'EM_PREPARO')">Iniciar</button>` : ''}
+          ${r.status_preparo !== 'PRONTO' ? `<button class="btn btn-ok btn-sm" style="flex:1;" onclick="setStatus(${r.id}, 'PRONTO')">PRONTO (Chamar TV)</button>` : ''}
+          ${r.status_preparo === 'PRONTO' ? `<button class="btn btn-secondary btn-sm" style="flex:1;" onclick="setStatus(${r.id}, 'ENTREGUE')">Entregue ✓</button>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+async function setStatus(id, st) {
+  try {
+    await RN.api(`/api/cozinha/itens/${id}`, { method: 'PATCH', body: { status_preparo: st } });
+    if (st === 'PRONTO') RN.toast('Pedido marcado PRONTO e anunciado na TV!', 'ok');
+    loadFila();
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+}
+
+loadFila();
+setInterval(loadFila, 30000);
+RN.connectWS((ev) => {
+  if (['NOVO_PEDIDO', 'KDS_ATUALIZADO'].includes(ev.tipo)) loadFila();
+});
+</script>
+{% endblock %}

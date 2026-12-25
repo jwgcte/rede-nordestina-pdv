@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="28" fill="#141215"/>
+  <rect x="6" y="6" width="116" height="116" rx="22" stroke="#C87D4B" stroke-width="3" stroke-opacity="0.7"/>
+  <!-- Estrelas nordestinas -->
+  <circle cx="64" cy="24" r="3.5" fill="#E0C39E"/>
+  <circle cx="48" cy="29" r="2.5" fill="#E0C39E" opacity="0.85"/>
+  <circle cx="80" cy="29" r="2.5" fill="#E0C39E" opacity="0.85"/>
+  <!-- Chapéu de couro estilizado -->
+  <path d="M22 68C28 58 44 55 64 55C84 55 100 58 106 68C98 76 82 80 64 80C46 80 30 76 22 68Z" fill="#A64B41"/>
+  <path d="M40 58C44 43 52 38 64 38C76 38 84 43 88 58C79 55 71 54 64 54C57 54 49 55 40 58Z" fill="#C87D4B"/>
+  <path d="M36 66C46 61 82 61 92 66" stroke="#E0C39E" stroke-width="3" stroke-linecap="round"/>
+  <!-- Monograma RN -->
+  <text x="64" y="106" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="800" fill="#E0C39E" letter-spacing="3">RN</text>
+</svg>

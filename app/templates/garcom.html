@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid grid-2" style="align-items:start;">
+  <div class="card">
+    <h2>1. Mesa & Comanda da Pessoa</h2>
+    <div class="grid grid-2">
+      <div class="form-row">
+        <label>Mesa</label>
+        <select id="g-mesa" onchange="onMesaChange()"></select>
+      </div>
+      <div class="form-row">
+        <label>Comanda / Pessoa</label>
+        <select id="g-comanda"></select>
+      </div>
+    </div>
+    <div class="row" style="margin-bottom:12px;">
+      <input id="nova-pessoa" placeholder="Nova pessoa (ex.: Maria)" style="flex:1;">
+      <button class="btn btn-copper btn-sm" onclick="abrirComanda()">+ Abrir Comanda</button>
+    </div>
+    <div class="form-row">
+      <label>Ou bipar/digitar código de comanda</label>
+      <input id="g-codigo" placeholder="CMD-XXXXXXXX (opcional)">
+    </div>
+
+    <h3 style="margin-top:16px;">2. Cardápio</h3>
+    <div class="tabs" id="cat-tabs"></div>
+    <div class="grid grid-2" id="prod-grid" style="gap:8px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>3. Carrinho do Pedido</h2>
+    <div id="cart-items"><div class="empty">Toque em um produto ao lado para adicionar.</div></div>
+    <div class="form-row" style="margin-top:12px;">
+      <label>Observação geral do pedido</label>
+      <input id="pedido-obs" placeholder="ex.: trazer guardanapos extras">
+    </div>
+    <div class="kpi" style="margin:12px 0;">
+      <div class="label">Total do Lançamento</div>
+      <div class="value" id="cart-total">R$ 0,00</div>
+    </div>
+    <button class="btn btn-ok btn-block" onclick="enviarPedido()">Enviar para Cozinha / Copa</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let mesas = [], produtos = [], categorias = [], adicionais = [], cart = [], activeCat = 0;
+
+async function init() {
+  [mesas, produtos, categorias, adicionais] = await Promise.all([
+    RN.api('/api/mesas'),
+    RN.api('/api/estoque/produtos'),
+    RN.api('/api/estoque/categorias'),
+    RN.api('/api/estoque/adicionais')
+  ]);
+  const mSel = document.getElementById('g-mesa');
+  mSel.innerHTML = mesas.map(m => `<option value="${m.id}">${RN.esc(m.nome)} (${m.status})</option>`).join('');
+  onMesaChange();
+  renderCats();
+  renderProds();
+}
+
+function onMesaChange() {
+  const mid = Number(document.getElementById('g-mesa').value);
+  const mesa = mesas.find(m => m.id === mid);
+  const cSel = document.getElementById('g-comanda');
+  if (!mesa || !mesa.comandas_abertas.length) {
+    cSel.innerHTML = '<option value="">(Criar automática)</option>';
+  } else {
+    cSel.innerHTML = mesa.comandas_abertas.map(c => `<option value="${c.id}">${RN.esc(c.nome_pessoa)} • ${c.codigo_barras}</option>`).join('');
+  }
+}
+
+async function abrirComanda() {
+  const mesaId = Number(document.getElementById('g-mesa').value);
+  const nome = document.getElementById('nova-pessoa').value.trim();
+  if (!nome) return RN.toast('Digite o nome da pessoa.', 'err');
+  try {
+    const c = await RN.api('/api/comandas/abrir', { method: 'POST', body: { mesa_id: mesaId, nome_pessoa: nome } });
+    document.getElementById('nova-pessoa').value = '';
+    RN.toast(`Comanda aberta: ${c.codigo_barras}`, 'ok');
+    mesas = await RN.api('/api/mesas');
+    onMesaChange();
+    document.getElementById('g-comanda').value = String(c.id);
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+}
+
+function renderCats() {
+  document.getElementById('cat-tabs').innerHTML =
+    `<button class="tab-btn ${activeCat === 0 ? 'active' : ''}" onclick="activeCat=0;renderCats();renderProds()">Todos</button>` +
+    categorias.map(c => `<button class="tab-btn ${activeCat === c.id ? 'active' : ''}" onclick="activeCat=${c.id};renderCats();renderProds()">${RN.esc(c.nome)}</button>`).join('');
+}
+
+function renderProds() {
+  const list = produtos.filter(p => p.ativo && (activeCat === 0 || p.categoria_id === activeCat));
+  document.getElementById('prod-grid').innerHTML = list.map(p => `
+    <button class="mesa-btn" onclick="addCart(${p.id})" style="margin:0;${!p.disponivel_estoque ? 'opacity:0.55;' : ''}">
+      <div class="row-between"><strong>${RN.esc(p.nome)}</strong><span style="color:var(--sand);">${RN.fmtBRL(p.preco)}</span></div>
+      <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${p.destino_preparo}${!p.disponivel_estoque ? ' • ⚠️ Sem estoque' : ''}</div>
+    </button>`).join('');
+}
+
+function addCart(pid) {
+  const p = produtos.find(x => x.id === pid);
+  if (!p) return;
+  cart.push({ produto_id: p.id, nome: p.nome, preco: p.preco, quantidade: 1, compartilhado: false, observacao: '', adicionais_ids: [] });
+  renderCart();
+}
+
+function renderCart() {
+  const el = document.getElementById('cart-items');
+  if (!cart.length) {
+    el.innerHTML = '<div class="empty">Toque em um produto ao lado para adicionar.</div>';
+    document.getElementById('cart-total').textContent = 'R$ 0,00';
+    return;
+  }
+  let total = 0;
+  el.innerHTML = cart.map((it, idx) => {
+    const addsVal = it.adicionais_ids.reduce((s, aid) => {
+      const a = adicionais.find(x => x.id === aid);
+      return s + (a ? a.preco : 0);
+    }, 0);
+    const line = (it.preco + addsVal) * it.quantidade;
+    total += line;
+    return `
+      <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;">
+        <div class="row-between">
+          <strong>${RN.esc(it.nome)}</strong>
+          <div class="row">
+            <span>${RN.fmtBRL(line)}</span>
+            <button class="btn btn-err btn-sm" onclick="cart.splice(${idx},1);renderCart()">✕</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:6px;">
+          <input type="number" min="1" value="${it.quantidade}" style="width:68px;" onchange="cart[${idx}].quantidade=Number(this.value||1);renderCart()">
+          <input placeholder="Obs (ex.: sem cebola)" value="${RN.esc(it.observacao)}" style="flex:1;" onchange="cart[${idx}].observacao=this.value">
+          <label style="margin:0;display:flex;align-items:center;gap:4px;"><input type="checkbox" style="width:auto;" ${it.compartilhado ? 'checked' : ''} onchange="cart[${idx}].compartilhado=this.checked"> Dividir mesa</label>
+        </div>
+      </div>`;
+  }).join('');
+  document.getElementById('cart-total').textContent = RN.fmtBRL(total);
+}
+
+async function enviarPedido() {
+  if (!cart.length) return RN.toast('Adicione ao menos um item.', 'err');
+  const codigo = document.getElementById('g-codigo').value.trim();
+  const mid = Number(document.getElementById('g-mesa').value);
+  const cid = document.getElementById('g-comanda').value;
+  try {
+    const res = await RN.api('/api/pedidos', {
+      method: 'POST',
+      body: {
+        mesa_id: codigo ? null : mid,
+        codigo_comanda: codigo || null,
+        comanda_id: (!codigo && cid) ? Number(cid) : null,
+        origem: 'GARCOM',
+        observacoes: document.getElementById('pedido-obs').value.trim(),
+        itens: cart.map(it => ({
+          produto_id: it.produto_id,
+          quantidade: it.quantidade,
+          compartilhado: it.compartilhado,
+          observacao: it.observacao,
+          adicionais_ids: it.adicionais_ids
+        }))
+      }
+    });
+    RN.toast(`Pedido #${res.id} enviado para preparo!`, 'ok');
+    cart = [];
+    document.getElementById('pedido-obs').value = '';
+    document.getElementById('g-codigo').value = '';
+    renderCart();
+    mesas = await RN.api('/api/mesas');
+    onMesaChange();
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+}
+
+init();
+RN.connectWS((ev) => {
+  if (ev.tipo === 'MESA_ATUALIZADA') RN.api('/api/mesas').then(m => { mesas = m; onMesaChange(); });
+  if (ev.tipo === 'NOVO_PEDIDO_PRONTO') RN.toast(`PRONTO: ${ev.dados.produto_nome} (${ev.dados.mesa_nome})`, 'ok');
+});
+</script>
+{% endblock %}

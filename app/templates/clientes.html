@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid grid-2" style="align-items:start;">
+  <div class="card">
+    <div class="row-between">
+      <h2>Lista de Clientes</h2>
+      <input id="busca-cli" placeholder="Buscar nome/CPF..." style="width:190px;" oninput="loadClientes()">
+    </div>
+    <table style="margin-top:8px;">
+      <thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>Saldo Fiado</th><th>Limite</th><th></th></tr></thead>
+      <tbody id="cli-tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Novo / Editar Cliente</h2>
+      <form id="cli-form">
+        <input type="hidden" id="cli-id">
+        <div class="grid grid-2">
+          <div class="form-row"><label>Nome *</label><input id="cli-nome" required></div>
+          <div class="form-row"><label>CPF/CNPJ</label><input id="cli-cpf" placeholder="Para NFC-e"></div>
+          <div class="form-row"><label>Telefone</label><input id="cli-tel"></div>
+          <div class="form-row"><label>Limite Fiado (R$)</label><input id="cli-lim" type="number" step="0.01" min="0" value="0"></div>
+        </div>
+        <div class="form-row"><label>Observações</label><input id="cli-obs"></div>
+        <div class="row">
+          <button class="btn btn-ok" type="submit">Salvar Cliente</button>
+          <button class="btn btn-secondary" type="button" onclick="resetCli()">Limpar</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card" id="extrato-card" style="display:none;">
+      <h2 id="extrato-title">Conta Corrente / Fiado</h2>
+      <form id="fiado-form" class="row" style="margin-bottom:12px;">
+        <select id="fi-tipo" style="width:170px;">
+          <option value="CREDITO_ACERTO">Acerto (Receber)</option>
+          <option value="ESTORNO_FIADO">Estorno de Fiado</option>
+          <option value="DEBITO_FIADO">Débito Manual</option>
+        </select>
+        <input id="fi-valor" type="number" step="0.01" min="0.01" placeholder="Valor R$" style="width:110px;" required>
+        <select id="fi-forma" style="width:120px;">
+          <option value="PIX">PIX</option>
+          <option value="DINHEIRO">Dinheiro</option>
+          <option value="DEBITO">Débito</option>
+          <option value="CREDITO">Crédito</option>
+        </select>
+        <button class="btn btn-copper btn-sm" type="submit">Lançar</button>
+      </form>
+      <div id="extrato-list"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let activeCliId = null;
+
+async function loadClientes() {
+  const q = document.getElementById('busca-cli').value.trim();
+  const list = await RN.api(`/api/clientes${q ? '?q=' + encodeURIComponent(q) : ''}`);
+  document.getElementById('cli-tbody').innerHTML = list.length ? list.map(c => `
+    <tr>
+      <td><strong>${RN.esc(c.nome)}</strong><br><span style="font-size:11px;color:var(--text-muted);">${RN.esc(c.telefone || '')}</span></td>
+      <td>${RN.esc(c.cpf_cnpj || '-')}</td>
+      <td><span class="badge ${c.saldo_fiado > 0 ? 'warn' : 'ok'}">${RN.fmtBRL(c.saldo_fiado)}</span></td>
+      <td>${RN.fmtBRL(c.limite_fiado)}</td>
+      <td><button class="btn btn-secondary btn-sm" onclick='selectCli(${JSON.stringify(c)})'>Abrir</button></td>
+    </tr>`).join('') : '<tr><td colspan="5" class="empty">Nenhum cliente cadastrado.</td></tr>';
+}
+
+function selectCli(c) {
+  activeCliId = c.id;
+  document.getElementById('cli-id').value = c.id;
+  document.getElementById('cli-nome').value = c.nome;
+  document.getElementById('cli-cpf').value = c.cpf_cnpj || '';
+  document.getElementById('cli-tel').value = c.telefone || '';
+  document.getElementById('cli-lim').value = c.limite_fiado || 0;
+  document.getElementById('cli-obs').value = c.observacoes || '';
+  loadExtrato(c.id);
+}
+
+function resetCli() {
+  activeCliId = null;
+  document.getElementById('cli-form').reset();
+  document.getElementById('cli-id').value = '';
+  document.getElementById('extrato-card').style.display = 'none';
+}
+
+async function loadExtrato(id) {
+  const res = await RN.api(`/api/clientes/${id}/extrato`);
+  document.getElementById('extrato-card').style.display = 'block';
+  document.getElementById('extrato-title').textContent = `${res.cliente.nome} — Saldo ${RN.fmtBRL(res.cliente.saldo_fiado)}`;
+  document.getElementById('extrato-list').innerHTML = res.movimentacoes.length
+    ? `<table><thead><tr><th>Tipo</th><th>Valor</th><th>Saldo Após</th><th>Data</th></tr></thead><tbody>` +
+      res.movimentacoes.map(m => `<tr><td>${m.tipo}</td><td>${RN.fmtBRL(m.valor)}</td><td>${RN.fmtBRL(m.saldo_apos)}</td><td style="font-size:11px;">${m.criado_em}</td></tr>`).join('') +
+      `</tbody></table>`
+    : '<div class="empty">Sem movimentações no fiado.</div>';
+}
+
+document.getElementById('cli-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('cli-id').value;
+  const body = {
+    nome: document.getElementById('cli-nome').value.trim(),
+    cpf_cnpj: document.getElementById('cli-cpf').value.trim() || null,
+    telefone: document.getElementById('cli-tel').value.trim(),
+    limite_fiado: Number(document.getElementById('cli-lim').value || 0),
+    observacoes: document.getElementById('cli-obs').value.trim()
+  };
+  try {
+    if (id) await RN.api(`/api/clientes/${id}`, { method: 'PUT', body });
+    else await RN.api('/api/clientes', { method: 'POST', body });
+    RN.toast('Cliente salvo!', 'ok');
+    loadClientes();
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+});
+
+document.getElementById('fiado-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!activeCliId) return;
+  try {
+    const res = await RN.api(`/api/clientes/${activeCliId}/movimentar-fiado`, {
+      method: 'POST',
+      body: {
+        tipo: document.getElementById('fi-tipo').value,
+        valor: Number(document.getElementById('fi-valor').value),
+        forma_acerto: document.getElementById('fi-forma').value,
+        descricao: 'Lançamento pela tela Clientes & Fiado'
+      }
+    });
+    RN.toast(`Movimento registrado! Novo saldo: ${RN.fmtBRL(res.saldo_atual)}`, 'ok');
+    document.getElementById('fi-valor').value = '';
+    loadClientes(); loadExtrato(activeCliId);
+  } catch (ex) { RN.toast(ex.message, 'err'); }
+});
+
+loadClientes();
+</script>
+{% endblock %}

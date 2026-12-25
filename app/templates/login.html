@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Entrar — {{ app_name }}</title>
+  <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at top, #2D1E1B 0%, #141215 65%);
+      padding: 16px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      text-align: center;
+    }
+    .login-card img { width: 84px; height: 84px; margin-bottom: 10px; }
+    .login-card h1 { margin: 0; font-size: 22px; color: var(--sand); letter-spacing: 1px; }
+    .login-card p { margin: 4px 0 18px; color: var(--text-muted); font-size: 13px; }
+    .quick-users { margin-top: 16px; text-align: left; font-size: 12px; color: var(--text-muted); background: var(--surface-2); padding: 10px 12px; border-radius: 8px; }
+    .quick-users code { color: var(--sand); }
+  </style>
+</head>
+<body>
+  <div class="card login-card">
+    <img src="/static/icons/icon.svg" alt="Rede Nordestina">
+    <h1>REDE NORDESTINA</h1>
+    <p>Cafeteria • Açaiteria — Sistema PDV Local</p>
+    <form id="login-form" style="text-align:left;">
+      <div class="form-row">
+        <label for="username">Usuário</label>
+        <input id="username" name="username" autocomplete="username" required autofocus placeholder="ex.: admin">
+      </div>
+      <div class="form-row">
+        <label for="password">Senha</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="••••••">
+      </div>
+      <div id="login-err" style="color:#FEB2B2;font-size:13px;margin:8px 0;min-height:18px;"></div>
+      <button type="submit" class="btn btn-block" id="btn-submit">Entrar no sistema</button>
+    </form>
+    <div class="quick-users">
+      <strong>Acessos iniciais (altere depois):</strong><br>
+      Admin: <code>admin</code> / <code>admin123</code> &nbsp;|&nbsp;
+      Caixa: <code>caixa1</code> / <code>123</code><br>
+      Garçom: <code>garcom1</code> / <code>123</code> &nbsp;|&nbsp;
+      Cozinha: <code>cozinha1</code> / <code>123</code>
+    </div>
+    <div style="margin-top:12px;font-size:11px;color:#7D6D5E;">
+      Servidor local: <code>{{ local_ip }}:{{ port }}</code> • v{{ version }}
+    </div>
+  </div>
+  <script src="/static/app.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('login-err');
+      const btn = document.getElementById('btn-submit');
+      err.textContent = '';
+      btn.disabled = true;
+      try {
+        const res = await RN.api('/api/auth/login', {
+          method: 'POST',
+          body: {
+            username: document.getElementById('username').value.trim(),
+            password: document.getElementById('password').value
+          }
+        });
+        RN.setToken(res.token);
+        const next = params.get('next');
+        if (next && next.startsWith('/')) location.href = next;
+        else if (res.user.perfil === 'GARCOM') location.href = '/garcom';
+        else if (res.user.perfil === 'COZINHA') location.href = '/cozinha';
+        else location.href = '/caixa';
+      } catch (ex) {
+        err.textContent = ex.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

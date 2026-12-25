@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TV Corporativa — Rede Nordestina</title>
+  <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: #141215;
+      color: #F5ECE1;
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+    .tv-root {
+      display: grid;
+      grid-template-rows: 64px 1fr 56px;
+      height: 100vh;
+    }
+    .tv-header {
+      background: #100E11;
+      border-bottom: 2px solid #A64B41;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 28px;
+    }
+    .tv-brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 22px; color: #E0C39E; letter-spacing: 1px; }
+    .tv-brand img { width: 42px; height: 42px; }
+    .tv-meta { display: flex; align-items: center; gap: 16px; font-size: 18px; }
+    .sse-dot { width: 12px; height: 12px; border-radius: 50%; background: #D69E2E; display: inline-block; }
+    .sse-dot.ok { background: #38A169; }
+    .tv-clock { font-variant-numeric: tabular-nums; font-weight: 800; color: #E0C39E; font-size: 24px; }
+
+    .tv-main {
+      display: grid;
+      grid-template-columns: 1.85fr 1fr;
+      gap: 18px;
+      padding: 18px 24px;
+      min-height: 0;
+    }
+    .stage {
+      background: #1E1918;
+      border: 1px solid #3B302C;
+      border-radius: 16px;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .stage img, .stage video { width: 100%; height: 100%; object-fit: cover; }
+    .prod-slide {
+      width: 100%; height: 100%;
+      padding: 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: radial-gradient(circle at top right, #3E221D 0%, #1E1918 70%);
+    }
+    .prod-slide .tag { color: #C87D4B; font-size: 18px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; }
+    .prod-slide .name { color: #E0C39E; font-size: clamp(28px, 4vw, 52px); font-weight: 900; margin: 10px 0; }
+    .prod-slide .desc { color: #B6A593; font-size: clamp(16px, 2vw, 24px); margin-bottom: 18px; max-width: 85%; }
+    .prod-slide .price { color: #FFF; background: #A64B41; display: inline-block; padding: 10px 26px; border-radius: 12px; font-size: clamp(24px, 3vw, 40px); font-weight: 900; width: fit-content; }
+
+    .queue-panel {
+      background: #1E1918;
+      border: 1px solid #3B302C;
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .queue-title {
+      font-size: 20px;
+      font-weight: 800;
+      color: #E0C39E;
+      border-bottom: 1px solid #3B302C;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+    .queue-item {
+      background: #28211F;
+      border-left: 6px solid #38A169;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+    .queue-item .who { font-size: 22px; font-weight: 800; color: #FFF; }
+    .queue-item .what { font-size: 14px; color: #E0C39E; margin-top: 2px; }
+
+    .tv-ticker {
+      background: #A64B41;
+      color: #FFF;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      font-size: 20px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .ticker-text {
+      display: inline-block;
+      padding-left: 100%;
+      animation: scroll 28s linear infinite;
+    }
+    @keyframes scroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+
+    .alert-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(166, 30, 30, 0.94);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 40px;
+      z-index: 9999;
+    }
+    .alert-overlay.show { display: flex; }
+    .alert-overlay h2 { font-size: clamp(28px, 4.5vw, 60px); color: #FFF; }
+  </style>
+</head>
+<body>
+<div class="tv-root">
+  <header class="tv-header">
+    <div class="tv-brand">
+      <img src="/static/icons/icon.svg" alt="RN">
+      <span>REDE NORDESTINA <small id="tela-label" style="font-size:14px;color:#C87D4B;"></small></span>
+    </div>
+    <div class="tv-meta">
+      <span class="sse-dot" id="sse-dot"></span>
+      <span class="tv-clock" id="tv-clock">--:--:--</span>
+    </div>
+  </header>
+
+  <main class="tv-main">
+    <section class="stage" id="stage"></section>
+    <aside class="queue-panel">
+      <div class="queue-title">PEDIDOS PRONTOS — RETIRADA</div>
+      <div id="queue-list" style="overflow:hidden;flex:1;"></div>
+    </aside>
+  </main>
+
+  <footer class="tv-ticker">
+    <div class="ticker-text" id="ticker-text">Rede Nordestina — Cafeteria • Açaiteria</div>
+  </footer>
+</div>
+
+<div class="alert-overlay" id="alert-overlay">
+  <div>
+    <div style="font-size:20px;letter-spacing:3px;text-transform:uppercase;margin-bottom:14px;opacity:0.9;">AVISO</div>
+    <h2 id="alert-text"></h2>
+  </div>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const tela = params.get('tela') || 'salao';
+const isPreview = params.get('preview') === '1';
+document.getElementById('tela-label').textContent = `• ${tela.toUpperCase()}`;
+
+let slides = [];
+let seenMediaIds = new Set();
+let prontos = [];
+let somAtivo = true;
+let slideIdx = 0;
+let slideTimer = null;
+
+function tickClock() {
+  document.getElementById('tv-clock').textContent = new Date().toLocaleTimeString('pt-BR');
+}
+tickClock(); setInterval(tickClock, 1000);
+
+function playChime(texto) {
+  if (isPreview || !somAtivo) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1174, ctx.currentTime + 0.18);
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.65);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.7);
+  } catch {}
+  try {
+    if ('speechSynthesis' in window && texto) {
+      const u = new SpeechSynthesisUtterance(texto);
+      u.lang = 'pt-BR';
+      speechSynthesis.speak(u);
+    }
+  } catch {}
+}
+
+function renderQueue() {
+  const el = document.getElementById('queue-list');
+  if (!prontos.length) {
+    el.innerHTML = '<div style="color:#B6A593;text-align:center;margin-top:40px;font-size:16px;">Aguardando novos pedidos prontos...</div>';
+    return;
+  }
+  el.innerHTML = prontos.slice(0, 6).map(p => `
+    <div class="queue-item">
+      <div class="who">${p.nome_pessoa || p.mesa_nome}</div>
+      <div class="what">${p.mesa_nome} • ${p.produto_nome}</div>
+    </div>`).join('');
+}
+
+function buildSlides(data) {
+  slides = [];
+  seenMediaIds = new Set();
+  (data.midias || []).forEach(m => {
+    seenMediaIds.add(m.id);
+    slides.push({ kind: m.tipo, url: m.url, titulo: m.titulo, duracao: (m.duracao_seg || 8) * 1000 });
+  });
+  (data.destaques || []).forEach(p => {
+    slides.push({ kind: 'PRODUTO', data: p, duracao: 8000 });
+  });
+  if (!slides.length) {
+    slides.push({ kind: 'EMPTY', duracao: 10000 });
+  }
+  showSlide(0);
+}
+
+function showSlide(idx) {
+  clearTimeout(slideTimer);
+  if (!slides.length) return;
+  slideIdx = idx % slides.length;
+  const s = slides[slideIdx];
+  const st = document.getElementById('stage');
+  if (s.kind === 'IMAGEM') {
+    st.innerHTML = `<img src="${s.url}" alt="">`;
+  } else if (s.kind === 'VIDEO') {
+    st.innerHTML = `<video src="${s.url}" autoplay muted playsinline></video>`;
+  } else if (s.kind === 'PRODUTO') {
+    const p = s.data;
+    st.innerHTML = `
+      <div class="prod-slide" ${p.foto_url ? `style="background:linear-gradient(90deg, rgba(20,18,21,0.92) 45%, rgba(20,18,21,0.35)), url('${p.foto_url}') center/cover;"` : ''}>
+        <div class="tag">${p.promocao_texto || p.categoria}</div>
+        <div class="name">${p.nome}</div>
+        <div class="desc">${p.descricao || ''}</div>
+        <div class="price">R$ ${Number(p.preco).toFixed(2).replace('.', ',')}</div>
+      </div>`;
+  } else {
+    st.innerHTML = `<div class="prod-slide"><div class="tag">Cafeteria • Açaiteria</div><div class="name">Rede Nordestina</div><div class="desc">Peça na mesa pelo QR Code ou no balcão.</div></div>`;
+  }
+  slideTimer = setTimeout(() => showSlide(slideIdx + 1), s.duracao || 8000);
+}
+
+async function loadManifesto() {
+  const data = await fetch(`/api/tv/manifesto?tela=${encodeURIComponent(tela)}`).then(r => r.json());
+  prontos = data.prontos || [];
+  somAtivo = data.config ? !!data.config.som_ativo : true;
+  if (data.config && data.config.ticker_texto) {
+    document.getElementById('ticker-text').textContent = data.config.ticker_texto;
+  }
+  if (data.config && data.config.alerta_ativo) {
+    document.getElementById('alert-text').textContent = data.config.alerta_ativo;
+    document.getElementById('alert-overlay').classList.add('show');
+  } else {
+    document.getElementById('alert-overlay').classList.remove('show');
+  }
+  renderQueue();
+  buildSlides(data);
+}
+
+function sendPing() {
+  if (isPreview) return;
+  fetch('/api/tv/ping', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slug: tela, resolucao: `${screen.width}x${screen.height}` })
+  }).catch(() => {});
+}
+
+function connectSSE() {
+  const es = new EventSource(`/api/tv/stream?tela=${encodeURIComponent(tela)}`);
+  const dot = document.getElementById('sse-dot');
+  es.addEventListener('CONECTADO', () => dot.classList.add('ok'));
+  es.onerror = () => dot.classList.remove('ok');
+
+  es.addEventListener('NOVO_PEDIDO_PRONTO', (ev) => {
+    const p = JSON.parse(ev.data);
+    prontos.unshift(p);
+    prontos = prontos.slice(0, 8);
+    renderQueue();
+    playChime(`Pedido pronto para ${p.nome_pessoa || p.mesa_nome}`);
+  });
+  es.addEventListener('NOVA_MIDIA', (ev) => {
+    const m = JSON.parse(ev.data);
+    if (seenMediaIds.has(m.id)) return; // deduplicação no player
+    seenMediaIds.add(m.id);
+    slides.unshift({ kind: m.tipo, url: m.url, titulo: m.titulo, duracao: (m.duracao_seg || 8) * 1000 });
+    showSlide(0);
+  });
+  es.addEventListener('MIDIA_REMOVIDA', () => loadManifesto());
+  es.addEventListener('VITRINE_ATUALIZADA', () => loadManifesto());
+  es.addEventListener('ALERTA_EMERGENCIA', (ev) => {
+    const a = JSON.parse(ev.data);
+    document.getElementById('alert-text').textContent = a.mensagem;
+    document.getElementById('alert-overlay').classList.add('show');
+    playChime(a.mensagem);
+  });
+  es.addEventListener('ALERTA_LIMPAR', () => {
+    document.getElementById('alert-overlay').classList.remove('show');
+  });
+}
+
+loadManifesto();
+connectSSE();
+sendPing();
+setInterval(sendPing, 30000);
+</script>
+</body>
+</html>
