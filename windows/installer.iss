@@ -31,9 +31,9 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Criar atalho na Área de Trabalho"; GroupDescription: "Atalhos adicionais:"; Flags: checked
+Name: "desktopicon"; Description: "Criar atalho na Área de Trabalho"; GroupDescription: "Atalhos adicionais:"
 Name: "startupicon"; Description: "Iniciar automaticamente com o Windows"; GroupDescription: "Opções:"; Flags: unchecked
-Name: "firewallrule"; Description: "Liberar porta 8080 no Firewall do Windows (garçons, cozinha e TV no Wi-Fi)"; GroupDescription: "Rede Local:"; Flags: checked
+Name: "firewallrule"; Description: "Liberar porta 8080 no Firewall do Windows (garçons, cozinha e TV no Wi-Fi)"; GroupDescription: "Rede Local:"
 
 [Dirs]
 ; Dados e banco SQLite ficam separados da instalação para nunca perder vendas em atualizações
